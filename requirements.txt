@@ -1,0 +1,9 @@
+opencv-python==4.9.0.80
+opencv-contrib-python==4.9.0.80
+mediapipe==0.10.14
+protobuf==4.25.3
+numpy==1.24.3
+tensorflow==2.13.0
+streamlit==1.30.0
+torch==2.0.1
+torchvision==0.15.2
