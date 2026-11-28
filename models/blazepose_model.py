@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 import mediapipe as mp
 from .base_model import PoseModel
+from config import CONFIDENCE_THRESHOLD, BLAZEPOSE_MODEL_PATH
 
 
 class BlazePoseModel(PoseModel):
@@ -22,9 +23,9 @@ class BlazePoseModel(PoseModel):
         28: 16,  # right_ankle
     }
 
-    def __init__(self, model_path: str = 'pose_landmarker_full.task',
-                 conf_threshold: float = 0.5,
-                 frame_timestamp_ms: int = 0):
+    def __init__(self, model_path: str = BLAZEPOSE_MODEL_PATH,
+             conf_threshold: float = CONFIDENCE_THRESHOLD,
+             frame_timestamp_ms: int = 0):
         super().__init__(conf_threshold)
         self.model_path = model_path
         self.landmarker = None
@@ -88,12 +89,12 @@ class BlazePoseModel(PoseModel):
             (11, 13), (13, 15), (12, 14), (14, 16),    # ноги
         ]
         for i, j in connections:
-            if keypoints[i][2] > 0.2 and keypoints[j][2] > 0.2:
+            if (keypoints[i][2] >= self.conf_threshold and keypoints[j][2] >= self.conf_threshold):
                 pt1 = (int(keypoints[i][0]), int(keypoints[i][1]))
                 pt2 = (int(keypoints[j][0]), int(keypoints[j][1]))
                 cv2.line(annotated, pt1, pt2, (0, 255, 0), 2)
         for kp in keypoints:
-            if kp[2] > 0.2:
+            if kp[2] >= self.conf_threshold:
                 cv2.circle(annotated, (int(kp[0]), int(kp[1])), 4, (0, 0, 255), -1)
         return annotated
 

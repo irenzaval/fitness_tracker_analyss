@@ -1,6 +1,9 @@
+
 import cv2
 import time
-from models.openpose_model import OpenPoseModel
+
+from models.openpose_model import OpenPoseLightweightModel
+from config import CONFIDENCE_THRESHOLD
 
 
 def main():
@@ -8,51 +11,57 @@ def main():
     print("ТЕСТ OPENPOSE (СТАТИЧНЫЙ КАДР)")
     print("=" * 50)
 
-    image_path = 'test_frame.jpg'
+    image_path = 'test_frame.png'
     image = cv2.imread(image_path)
 
     if image is None:
-        print(f"Ошибка: Не найден файл {image_path}. Сделайте фото и положите в папку проекта.")
+        print(f"Ошибка: Не найден файл {image_path}.")
         return
 
-    model = OpenPoseModel(conf_threshold=0.1)
-    model.load()
+    model = OpenPoseLightweightModel(
+        conf_threshold=CONFIDENCE_THRESHOLD
+    )
 
-    print("\nОбработка кадра (на CPU это может занять 2-5 секунд)...")
-    start = time.time()
-    keypoints = model.detect(image)
-    end = time.time()
+    try:
+        model.load()
 
-    print(f"Время обработки: {int((end - start) * 1000)} мс")
+        print("\nОбработка кадра...")
 
-    if keypoints is None:
-        print("Человек не найден.")
-        return
+        start = time.perf_counter()
+        keypoints = model.detect(image)
+        end = time.perf_counter()
 
-    result_img = image.copy()
-    connections = [
-        (5, 7), (7, 9), (6, 8), (8, 10),
-        (5, 6), (5, 11), (6, 12), (11, 12),
-        (11, 13), (13, 15), (12, 14), (14, 16)
-    ]
+        latency = (end - start) * 1000
 
-    for pt1_idx, pt2_idx in connections:
-        if keypoints[pt1_idx][2] > 0.1 and keypoints[pt2_idx][2] > 0.1:
-            pt1 = (int(keypoints[pt1_idx][0]), int(keypoints[pt1_idx][1]))
-            pt2 = (int(keypoints[pt2_idx][0]), int(keypoints[pt2_idx][1]))
-            cv2.line(result_img, pt1, pt2, (0, 255, 0), 3)
+        print(f"Время обработки: {latency:.2f} мс")
 
-    for kp in keypoints:
-        if kp[2] > 0.1:
-            cv2.circle(result_img, (int(kp[0]), int(kp[1])), 5, (0, 0, 255), -1)
+        if keypoints is None:
+            print("Достоверные ключевые точки не найдены.")
+            return
 
-    cv2.imwrite('openpose_static_result.jpg', result_img)
-    print("Результат сохранен в 'openpose_static_result.jpg'")
+        print(f"Размер массива: {keypoints.shape}")
 
-    cv2.imshow("OpenPose Result", result_img)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-    model.release()
+        valid_count = (
+            keypoints[:, 2] >= CONFIDENCE_THRESHOLD
+        ).sum()
+
+        print(f"Достоверных ключевых точек: {valid_count}/17")
+
+        result_img = model.draw_skeleton(image, keypoints)
+
+        cv2.imwrite(
+            'openpose_static_result.jpg',
+            result_img
+        )
+
+        print("Результат сохранён в 'openpose_static_result.jpg'")
+
+        cv2.imshow("OpenPose Result", result_img)
+        cv2.waitKey(0)
+
+    finally:
+        cv2.destroyAllWindows()
+        model.release()
 
 
 if __name__ == '__main__':

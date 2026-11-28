@@ -2,12 +2,13 @@ import cv2
 import numpy as np
 import tensorflow as tf
 from .base_model import PoseModel
+from config import CONFIDENCE_THRESHOLD, MOVENET_MODEL_PATH
 
 
 class MoveNetModel(PoseModel):
-    def __init__(self, model_path: str = 'movenet_thunder.tflite',
-                 conf_threshold: float = 0.2,
-                 verbose: bool = False):
+    def __init__(self, model_path: str = MOVENET_MODEL_PATH,
+             conf_threshold: float = CONFIDENCE_THRESHOLD,
+             verbose: bool = False):
         super().__init__(conf_threshold)
         self.model_path = model_path
         self.verbose = verbose
@@ -102,12 +103,12 @@ class MoveNetModel(PoseModel):
             (11, 13), (13, 15), (12, 14), (14, 16),
         ]
         for i, j in connections:
-            if keypoints[i][2] > 0.2 and keypoints[j][2] > 0.2:
+           if (keypoints[i][2] >= self.conf_threshold and keypoints[j][2] >= self.conf_threshold):
                 pt1 = (int(keypoints[i][0]), int(keypoints[i][1]))
                 pt2 = (int(keypoints[j][0]), int(keypoints[j][1]))
                 cv2.line(annotated, pt1, pt2, (0, 255, 0), 2)
         for kp in keypoints:
-            if kp[2] > 0.2:
+            if kp[2] >= self.conf_threshold:
                 cv2.circle(annotated, (int(kp[0]), int(kp[1])), 4, (0, 0, 255), -1)
         return annotated
 
