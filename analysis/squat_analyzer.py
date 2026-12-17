@@ -16,6 +16,8 @@ from config import (
     SMOOTH_WINDOW,
 )
 
+LEG_TRIPLETS = {"left": JOINT_TRIPLET, "right": (12, 14, 16)}
+
 
 @dataclass
 class SquatResult:
@@ -23,12 +25,18 @@ class SquatResult:
     angle: float
     repetitions: int
     feedback: str
+    leg: str | None = None
 
 
 class SquatAnalyzer:
     """Сглаживает точки COCO-17 и обновляет конечный автомат на каждом кадре."""
 
-    def __init__(self):
+    def __init__(self, leg="left"):
+        if leg not in ("left", "right", "auto"):
+            raise ValueError("Неизвестный режим выбора ноги.")
+        self.leg_mode = leg
+        self.active_leg = None if leg == "auto" else leg
+        self.alternate_frames = 0
         self.counter = RepetitionCounter(
             down_threshold=KNEE_ANGLE_DOWN,
             up_threshold=KNEE_ANGLE_UP,
@@ -39,6 +47,8 @@ class SquatAnalyzer:
     def reset(self):
         self.smooth_buffer.clear()
         self.counter.reset()
+        self.active_leg = None if self.leg_mode == "auto" else self.leg_mode
+        self.alternate_frames = 0
 
     def _smooth(self, keypoints):
         if keypoints is None:
@@ -65,12 +75,38 @@ class SquatAnalyzer:
 
     def process(self, keypoints) -> SquatResult:
         smoothed = self._smooth(keypoints)
-        angle = float("nan")
-
+        angles = {leg: float("nan") for leg in LEG_TRIPLETS}
         if smoothed is not None:
-            a, b, c = JOINT_TRIPLET
-            if all(smoothed[i, 2] >= CONFIDENCE_THRESHOLD for i in (a, b, c)):
-                angle = calculate_angle(smoothed[a], smoothed[b], smoothed[c])
+            for leg, (a, b, c) in LEG_TRIPLETS.items():
+                if all(smoothed[i, 2] >= CONFIDENCE_THRESHOLD for i in (a, b, c)):
+                    angles[leg] = calculate_angle(smoothed[a], smoothed[b], smoothed[c])
+
+        switched = False
+        if self.leg_mode == "auto":
+            if self.active_leg is None:
+                valid = [leg for leg, value in angles.items() if np.isfinite(value)]
+                if valid:
+                    # Начальная сторона выбирается по худшей уверенности трёх точек.
+                    self.active_leg = max(valid, key=lambda leg: min(
+                        keypoints[i][2] for i in LEG_TRIPLETS[leg]
+                    ))
+            else:
+                alternate = "right" if self.active_leg == "left" else "left"
+                if (not np.isfinite(angles[self.active_leg])
+                        and np.isfinite(angles[alternate])):
+                    self.alternate_frames += 1
+                else:
+                    self.alternate_frames = 0
+                if self.alternate_frames >= MIN_FRAMES_IN_PHASE:
+                    self.active_leg = alternate
+                    self.alternate_frames = 0
+                    # Не объединяем нижнюю фазу одной ноги с верхней другой.
+                    # Завершённые раньше повторения сохраняются.
+                    self.counter.stage = "UP"
+                    self.counter.frames_in_phase = 0
+                    switched = True
+
+        angle = angles.get(self.active_leg, float("nan"))
 
         previous_reps = self.counter.count
         # В том числе на пропущенных кадрах: NaN сбрасывает подтверждение фазы.
@@ -78,6 +114,8 @@ class SquatAnalyzer:
 
         if not np.isfinite(angle):
             feedback = "Суставы не определены"
+        elif switched:
+            feedback = "Выбрана другая нога для анализа"
         elif angle < 60:
             feedback = "Слишком глубоко!"
         elif repetitions > previous_reps:
@@ -87,4 +125,4 @@ class SquatAnalyzer:
         else:
             feedback = "Выполните приседание!"
 
-        return SquatResult(smoothed, angle, repetitions, feedback)
+        return SquatResult(smoothed, angle, repetitions, feedback, self.active_leg)

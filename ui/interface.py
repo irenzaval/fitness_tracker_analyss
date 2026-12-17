@@ -55,6 +55,9 @@ with st.sidebar:
     st.header("Настройки")
     model_name = st.selectbox("Модель", list(MODEL_FACTORIES.keys()))
     st.write("Упражнение: приседания")
+    leg_options = {"Автоматически": "auto", "Левая": "left", "Правая": "right"}
+    leg_mode = leg_options[st.selectbox("Нога для расчёта угла", list(leg_options))]
+    st.caption("Для съёмки сбоку рекомендуется автоматический выбор или видимая нога.")
 
     st.markdown("---")
     st.subheader("Параметры анализа")
@@ -76,6 +79,7 @@ with col1:
 with col2:
     st.subheader("Статистика")
     angle_placeholder = st.empty()
+    leg_placeholder = st.empty()
     reps_placeholder = st.empty()
     fps_placeholder = st.empty()
 
@@ -100,7 +104,7 @@ elif start_btn:
     cap = None
     temp_path = None
     frame_times = deque(maxlen=30)
-    analyzer = SquatAnalyzer()
+    analyzer = SquatAnalyzer(leg=leg_mode)
     angle_display = AngleDisplay()
     processed_frames = 0
 
@@ -137,6 +141,9 @@ elif start_btn:
             frame_placeholder.image(frame_rgb, channels="RGB", width=400)
             angle_label, angle_text = angle_display.update(result.angle)
             angle_placeholder.metric(angle_label, angle_text)
+            leg_placeholder.caption("Нога по разметке модели: " + {
+                "left": "левая", "right": "правая", None: "не определена"
+            }[result.leg])
             reps_placeholder.metric("Повторения", result.repetitions)
             fps_placeholder.metric("FPS", f"{fps:.1f}")
 

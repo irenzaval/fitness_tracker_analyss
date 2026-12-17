@@ -26,6 +26,12 @@ def make_pose(angle, confidence=1.0, x_offset=0.0):
     return points
 
 
+def make_right_pose(angle, confidence=1.0):
+    points = np.zeros((17, 3), dtype=float)
+    points[[12, 14, 16]] = make_pose(angle, confidence)[list(JOINT_TRIPLET)]
+    return points
+
+
 class AngleTests(unittest.TestCase):
     def test_right_and_straight_angles(self):
         for expected in (90, 180, 0):
@@ -155,6 +161,55 @@ class SquatAnalyzerTests(unittest.TestCase):
                 self.assertTrue(math.isnan(second_result.angle))
             else:
                 self.assertAlmostEqual(first_result.angle, second_result.angle)
+
+    def test_auto_selects_visible_right_leg(self):
+        analyzer = SquatAnalyzer(leg="auto")
+        result = analyzer.process(make_right_pose(175))
+        self.assertEqual(result.leg, "right")
+        self.assertAlmostEqual(result.angle, 175)
+
+    def test_manual_right_leg_and_default_left(self):
+        points = make_right_pose(95)
+        self.assertAlmostEqual(SquatAnalyzer(leg="right").process(points).angle, 95)
+        self.assertTrue(math.isnan(SquatAnalyzer().process(points).angle))
+
+    def test_auto_chooses_higher_confidence_then_keeps_leg(self):
+        analyzer = SquatAnalyzer(leg="auto")
+        result = analyzer.process(make_pose(175, 0.6) + make_right_pose(175, 0.9))
+        self.assertEqual(result.leg, "right")
+        for _ in range(7):
+            result = analyzer.process(make_pose(175, 0.9) + make_right_pose(175, 0.6))
+            self.assertEqual(result.leg, "right")
+
+    def test_switch_does_not_count_partial_repetition(self):
+        analyzer = SquatAnalyzer(leg="auto")
+        for angle in [85] * 7 + [175] * 7 + [85] * 7:
+            result = analyzer.process(make_pose(angle))
+        self.assertEqual(result.repetitions, 1)
+        self.assertEqual(analyzer.counter.stage, "DOWN")
+        for _ in range(2):
+            result = analyzer.process(make_right_pose(175))
+            self.assertEqual(result.leg, "left")
+            self.assertTrue(math.isnan(result.angle))
+        result = analyzer.process(make_right_pose(175))
+        self.assertEqual(result.leg, "right")
+        for _ in range(5):
+            result = analyzer.process(make_right_pose(175))
+        self.assertEqual(result.repetitions, 1)
+        self.assertEqual(analyzer.counter.stage, "UP")
+        for angle in [85] * 7 + [175] * 7:
+            result = analyzer.process(make_right_pose(angle))
+        self.assertEqual(result.repetitions, 2)
+
+    def test_auto_switch_requires_consecutive_visible_other_leg(self):
+        analyzer = SquatAnalyzer(leg="auto")
+        analyzer.process(make_pose(175))
+        for points in [make_right_pose(175), make_right_pose(175), None,
+                       make_right_pose(175), make_right_pose(175)]:
+            result = analyzer.process(points)
+        self.assertEqual(result.leg, "left")
+        result = analyzer.process(make_right_pose(175))
+        self.assertEqual(result.leg, "right")
 
 
 if __name__ == "__main__":
