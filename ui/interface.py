@@ -6,13 +6,13 @@ import time
 import tempfile
 from collections import deque
 import cv2
-import numpy as np
 import streamlit as st
 
 from models.blazepose_model import BlazePoseModel
 from models.movenet_model import MoveNetModel
 from models.openpose_model import OpenPoseLightweightModel
 from analysis.squat_analyzer import SquatAnalyzer
+from ui.angle_display import AngleDisplay
 from config import (
     CONFIDENCE_THRESHOLD,
     KNEE_ANGLE_DOWN,
@@ -101,6 +101,7 @@ elif start_btn:
     temp_path = None
     frame_times = deque(maxlen=30)
     analyzer = SquatAnalyzer()
+    angle_display = AngleDisplay()
     processed_frames = 0
 
     try:
@@ -134,8 +135,8 @@ elif start_btn:
 
             frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             frame_placeholder.image(frame_rgb, channels="RGB", width=400)
-            angle_text = f"{int(result.angle)}°" if np.isfinite(result.angle) else "—"
-            angle_placeholder.metric("Угол колена", angle_text)
+            angle_label, angle_text = angle_display.update(result.angle)
+            angle_placeholder.metric(angle_label, angle_text)
             reps_placeholder.metric("Повторения", result.repetitions)
             fps_placeholder.metric("FPS", f"{fps:.1f}")
 
